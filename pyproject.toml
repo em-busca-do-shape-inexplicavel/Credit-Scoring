@@ -6,7 +6,7 @@ build-backend = "setuptools.build_meta"
 name = "credit-scoring-monitoring"
 version = "0.1.0"
 requires-python = ">=3.11"
-dependencies = ["pandas", "scikit-learn", "xlrd", "ucimlrepo"]
+dependencies = ["pandas", "scikit-learn", "xlrd", "ucimlrepo", "pandera[pandas]==0.36.0"]
 
 [project.optional-dependencies]
 dev = ["pytest", "ruff", "nbformat", "nbconvert", "ipykernel"]
