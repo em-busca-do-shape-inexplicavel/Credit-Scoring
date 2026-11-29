@@ -32,7 +32,7 @@ features; demographic attributes require an explicit fairness/privacy review.
 2. Separate reference/evaluation/production data; Pandera contracts and rejection tests — implemented.
 3. Reproducible baseline, metrics and frozen model — implemented.
 4. Control, invalid-data, data-drift and synthetic concept-drift scenarios; Evidently reports — implemented.
-5. MLflow execution tracking, centralized logs, operational metrics and alerts.
+5. MLflow execution tracking, centralized logs, operational metrics and alerts — implemented locally.
 6. Governance, causal limitations, reproducibility checks and five-minute STAR video.
 
 Each phase uses a feature branch and semantic commits. Later-phase requirements
@@ -154,3 +154,54 @@ here the synthetic mechanism is known. Input drift alone neither proves nor
 requires a performance drop. Model and source hashes are recorded, and no
 scenario is used to refit the model or change its frozen decision threshold.
 MLflow centralization and governance remain upcoming phases.
+
+## Pipeline observability (local MLflow)
+
+```bash
+python -m pip install -c constraints.txt -e ".[dev]"
+python scripts/monitor_pipeline.py
+mlflow server --backend-store-uri sqlite:///tracking/mlflow.db --host 127.0.0.1 --port 5000
+```
+
+Run from the repository root, then open http://127.0.0.1:5000 and select
+the experiment below. On first use, wait for `monitor_pipeline.py` to finish
+before starting the server: simultaneous SQLite schema initialization can fail.
+
+Select
+`credit-scoring-monitoring`. Each execution creates a parent run and four child
+runs. Expand the children and compare `alert_count`, `batch_blocked`,
+`drift_feature_count`, `f1`, and `f1_drop_vs_control`. The invalid batch is marked
+FAILED with zero accepted rows. Its parent can finish successfully because
+detecting and blocking that intentionally invalid batch is expected behavior.
+
+The parent actually executes the validation/prediction/drift-report pipeline.
+It records sanitized start/end events, source revision and dirty-tree status,
+model hash, summary, total duration, subprocess CPU time and Linux peak RSS.
+Unexpected subprocess failures mark the parent FAILED and record an error type;
+raw stderr and exception messages are not uploaded. Existing reports are
+preserved; every run writes to a unique ignored `tracking/executions/` directory.
+
+Children import outcomes from that execution and attach HTML/JSON reports and
+structured aggregate events. Their MLflow durations measure logging/import,
+**not per-scenario inference latency**. `rows_accepted` counts whole-batch gate
+acceptance; one invalid row blocks the entire batch. Validation failure count
+counts failed checks, not necessarily distinct bad rows. The same clients are
+replayed in several scenarios, so summing accepted rows is not a unique-client count.
+
+| Metric | Unit and scope |
+| --- | --- |
+| pipeline_duration_seconds | Parent wall time, including artifact logging |
+| child_cpu_seconds | CPU seconds used by subprocesses in the runner |
+| child_peak_rss_mib | Linux child-process peak RSS; not continuous host monitoring |
+| pipeline_success | 1 completed / 0 unexpected failure |
+| blocked_batches | Batches rejected by contracts |
+| alert_count | Recorded contract, drift or performance alerts |
+| drift_feature_count | Numeric features triggering the documented KS policy |
+
+Artifacts and the SQLite database stay under `tracking/` and are not committed.
+This is an on-demand local demonstration, not a continuously running production
+monitor. Alerts are stored events, not email/webhook notifications. UI binds to
+loopback; do not expose it publicly without security controls. Stop with Ctrl+C.
+The current runner does not train or register a new model, deploy anything, or
+prove infrastructure stability beyond these execution-level resource measurements.
+Governance documentation and delivery checks remain outstanding.
