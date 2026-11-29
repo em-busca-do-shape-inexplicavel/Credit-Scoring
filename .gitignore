@@ -11,3 +11,4 @@ mlruns/
 mlartifacts/
 .env
 *.pdf
+tracking/
