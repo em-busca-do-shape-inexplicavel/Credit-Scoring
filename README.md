@@ -33,11 +33,11 @@ features; demographic attributes require an explicit fairness/privacy review.
 3. Reproducible baseline, metrics and frozen model — implemented.
 4. Control, invalid-data, data-drift and synthetic concept-drift scenarios; Evidently reports — implemented.
 5. MLflow execution tracking, centralized logs, operational metrics and alerts — implemented locally.
-6. Governance, causal limitations, reproducibility checks and five-minute STAR video.
+6. Governance and causal limitations — documented; video and submission pending.
 
-Each phase uses a feature branch and semantic commits. Later-phase requirements
-are not implemented yet. Governance and the video link must be completed before
-submission; drift alone does not establish performance degradation or causality.
+Each phase uses a feature branch and semantic commits. Complete the final
+delivery checklist before submission. Drift alone does not establish performance
+degradation or causality.
 
 ## Preparation and contracts
 
@@ -66,7 +66,7 @@ that an invalid batch (age, credit limit and duplicate ID violations) is blocked
 No invalid batch reaches prediction. The production contract excludes the target;
 the labeled contract requires a binary target. Tests use synthetic records.
 The raw and processed CSVs remain local and ignored by Git. Current contracts
-do not detect distribution drift; that is a separate upcoming phase.
+do not detect distribution drift; the separate drift runner handles that task.
 
 This branch depends on `feat/data-understanding`; merge that PR first. When
 reviewing the second phase before the first merge, compare against that branch.
@@ -74,7 +74,7 @@ reviewing the second phase before the first merge, compare against that branch.
 ## Frozen baseline
 
 ```bash
-python scripts/train_baseline.py
+python scripts/train_baseline.py --report tracking/reproduction/baseline.json
 python -m nbconvert --to notebook --execute --inplace notebooks/03_baseline_model.ipynb
 ```
 
@@ -88,7 +88,7 @@ standardized and categorical features one-hot encoded inside a single pipeline.
 ID, target and sex are excluded from predictors. Age, education and marital
 status remain: exclusion of sex does not establish fairness or eliminate proxies.
 Observed unusual categorical codes are retained as distinct categories, with no
-invented meanings. Fairness assessment remains part of the governance phase.
+invented meanings. The governance section documents bias risks and an audit plan.
 
 The threshold maximizes validation F1 on a fixed 0.05–0.95 grid (step 0.01),
 yielding 0.23. This is an educational metric choice, not an optimized lending
@@ -111,13 +111,13 @@ reported after validation selection and must not guide subsequent tuning.
 Freeze this baseline for drift experiments. Confusion matrices use true labels
 as rows, predictions as columns, in class order [0, 1]. Reports include dataset
 and model hashes and dependency versions. This phase has no production API,
-automated credit decisions, MLflow tracking or drift detector yet.
+automated credit decisions. Later sections describe monitoring of the baseline.
 
 ## Drift stress scenarios
 
 ```bash
 python -m pip install -c constraints.txt -e ".[dev]"
-python scripts/run_drift.py
+python scripts/run_drift.py --output tracking/reproduction/drift
 python -m pytest -q
 ```
 
@@ -153,7 +153,7 @@ Performance degradation alone does not diagnose concept drift in real systems;
 here the synthetic mechanism is known. Input drift alone neither proves nor
 requires a performance drop. Model and source hashes are recorded, and no
 scenario is used to refit the model or change its frozen decision threshold.
-MLflow centralization and governance remain upcoming phases.
+The following sections cover MLflow centralization and governance.
 
 ## Pipeline observability (local MLflow)
 
@@ -204,4 +204,92 @@ monitor. Alerts are stored events, not email/webhook notifications. UI binds to
 loopback; do not expose it publicly without security controls. Stop with Ctrl+C.
 The current runner does not train or register a new model, deploy anything, or
 prove infrastructure stability beyond these execution-level resource measurements.
-Governance documentation and delivery checks remain outstanding.
+Governance is documented below; video and final submission remain outstanding.
+
+## Governance and privacy
+
+This academic simulation uses historical public UCI records, not live credit
+applications. It makes no lending decisions and claims neither legal certification
+nor irreversible anonymization. Public availability and a dataset license do not
+automatically authorize every reuse. Confirm institutional data-use requirements.
+
+ID is a source-record identifier used for isolation and label joins, never a
+predictor. Age, sex, education and marriage permit profiling; credit limits,
+balances, payment histories and outcomes are treated as confidential financial
+information. Do not attempt reidentification or join external personal records.
+Financial/demographic information is not automatically equivalent to the statutory
+category of sensitive personal data; privacy risks remain in either case.
+
+For a hypothetical Brazilian lending operation, LGPD Article 7(X), credit
+protection, is a candidate legal basis requiring contextual review, not blanket
+permission for this repository. Purpose, necessity, transparency, security and
+nondiscrimination remain relevant. Article 20 provides review rights for solely
+automated decisions; a real deployment needs a corresponding process. This is
+an educational plan, not legal advice or an approved organizational policy.
+Sources: [official LGPD](https://planalto.gov.br/ccivil_03/_ato2015-2018/2018/lei/l13709compilado.htm)
+and [ANPD glossary](https://www.gov.br/anpd/pt-br/documentos-e-publicacoes/glossario-anpd).
+
+Implemented controls: raw/processed records, model binaries and tracking stores
+are ignored by Git; ID and sex are excluded from predictors; future labels are
+separate; reporting uses aggregates; failure events omit raw exception messages;
+the UI binds to loopback. Git exclusions are not encryption or access control.
+Local files remain subject to operating-system permissions. Before public
+sharing, inspect distributions for small-group disclosure. Do not show individual
+records, secrets or credentials in the video.
+
+Before real deployment: add authenticated access, least privilege, encryption,
+backup controls, access auditing, vendor assessment and an incident-response
+process. These are proposed controls, not implemented features.
+
+### Retention and accountability
+
+Proposed academic retention: keep local records, models and tracking artifacts
+through assessment, then remove them within 90 days after final grading unless
+a documented institutional obligation requires otherwise. Review backups and
+exports too. Keep code and aggregate evidence only after privacy review. Deletion
+is manual, not scheduled; this is not a statutory production retention period.
+
+The team must assign named owners: data steward (source/retention), model owner
+(quality/bias/release approval), pipeline owner (failures/artifacts), privacy
+contact (access/incidents). For a real organization, define controller/operator
+roles formally. No responsible officer or approval has been invented here.
+
+### Bias risks and mitigation
+
+Removing sex does not remove proxies: age, education, marriage and financial
+attributes remain. A historical Taiwan cohort does not establish validity for
+current Brazilian applicants. Before deployment, compare false-positive rates,
+recall, precision and calibration across adequately sized age/sex groups, with
+counts and uncertainty; assess intersections and suppress small public groups.
+Review label quality, proxy features and the cost of false rejections. Evaluate
+mitigations on validation data with governance approval, not by repeatedly tuning
+on test results. Subgroup audits have not been performed; no fairness guarantee
+is made. Human review and contestability would be required workflow design work.
+
+## Causal diagnosis and response plan
+
+| Signal | What the experiment establishes | Proposed action |
+| --- | --- | --- |
+| Contract rejection | Negative age is invalid; inference skipped | Quarantine batch, investigate upstream source; do not weaken the rule |
+| Input drift | Deliberate X1/X18 transformation changes distributions | Inspect source/population changes; wait for outcomes before claiming quality loss |
+| Performance drop | Conditional synthetic label inversion changes model quality with inputs held fixed | Investigate labels, joins, selection and conditional outcome changes |
+| Unexpected execution failure | Parent fails and stores a sanitized error type | Preserve run ID, investigate privately and rerun after correction |
+
+Economic stress affecting repayment capacity and then defaults is a plausible
+hypothesis, not a causal result established here. There is no macroeconomic
+intervention, confounder adjustment or identified counterfactual study. Our
+controlled code changes explain the simulated results, not real client behavior.
+Label inversion is intentionally artificial, not an inflation model.
+
+Alternative explanations for real deterioration include label delay/errors,
+selection changes, measurement errors and genuine changes in P(Y|X). Diagnose
+these before retraining. Preserve hashes and reports, compare controls, document
+root-cause evidence and require model-owner approval before release. Notifications,
+automatic remediation and automatic model promotion are not implemented.
+
+## Final delivery
+
+[Delivery checklist and STAR script](docs/delivery.md). **Video URL: pending.**
+CI validates synthetic tests without downloading financial records. Local success
+does not confirm remote CI or PR merge. This repository is a local on-demand
+demonstration, not a continuously operated production service.
