@@ -31,7 +31,7 @@ features; demographic attributes require an explicit fairness/privacy review.
 1. Data understanding and provenance — implemented.
 2. Separate reference/evaluation/production data; Pandera contracts and rejection tests — implemented.
 3. Reproducible baseline, metrics and frozen model — implemented.
-4. Control, invalid-data, data-drift and synthetic concept-drift scenarios; Evidently reports.
+4. Control, invalid-data, data-drift and synthetic concept-drift scenarios; Evidently reports — implemented.
 5. MLflow execution tracking, centralized logs, operational metrics and alerts.
 6. Governance, causal limitations, reproducibility checks and five-minute STAR video.
 
@@ -112,3 +112,45 @@ Freeze this baseline for drift experiments. Confusion matrices use true labels
 as rows, predictions as columns, in class order [0, 1]. Reports include dataset
 and model hashes and dependency versions. This phase has no production API,
 automated credit decisions, MLflow tracking or drift detector yet.
+
+## Drift stress scenarios
+
+```bash
+python -m pip install -c constraints.txt -e ".[dev]"
+python scripts/run_drift.py
+python -m pytest -q
+```
+
+Open `reports/drift/control.html`, `data_drift.html` and `concept_drift.html`
+in a browser. The script refuses existing output directories; use `--output`
+with a new path to reproduce. Evidence is aggregate; raw client records and IDs
+are excluded from reports. Evidently usage telemetry is disabled by the runner.
+Pandas is pinned to 2.3.3 because Evidently 0.7.23 failed to import with 3.1.1.
+Historical baseline metadata is preserved; the frozen model is not retrained.
+
+All scenarios use the same 6,000 held-out production clients:
+
+- Control: unmodified inputs and outcomes. False alerts are possible and must
+  be inspected, not removed by adjusting thresholds after the experiment.
+- Invalid: negative age blocks the batch before prediction/report generation.
+- Data drift: multiply X1 (credit limit) by three and transform X18 (payment)
+  to `4 * X18 + 5000`. Outcomes remain unchanged for this stress experiment;
+  this is not a causal estimate of an intervention on credit limits.
+- Concept drift: keep all inputs identical to control and invert the binary
+  outcome only for X6 >= 1. This deliberately artificial conditional mechanism
+  is a teaching stress test, not observed behavior or an economic forecast.
+
+Evidently HTML/JSON reports use its default per-feature tests with explicitly
+declared numeric/categorical columns. Their methods/thresholds can differ from
+the separate operational alert policy in `summary.json`: numerical KS tests
+require both p < 0.05/14 (Bonferroni) and D >= 0.1. This policy covers numerical
+features; Evidently additionally reports categorical changes. Inspect both.
+
+With simulated outcomes available, F1 dropping by more than 0.05 relative to
+the same-cohort control triggers a performance alert. This educational threshold
+is fixed before running scenarios, not a business SLA or significance test.
+Performance degradation alone does not diagnose concept drift in real systems;
+here the synthetic mechanism is known. Input drift alone neither proves nor
+requires a performance drop. Model and source hashes are recorded, and no
+scenario is used to refit the model or change its frozen decision threshold.
+MLflow centralization and governance remain upcoming phases.
