@@ -289,7 +289,7 @@ automatic remediation and automatic model promotion are not implemented.
 
 ## Final delivery
 
-[Delivery checklist and STAR script](docs/delivery.md). **Video URL: pending.**
+[Delivery checklist and STAR script](docs/delivery.md). **Video URL: https://vimeo.com/1251539450?share=copy&fl=sv&fe=ci.**
 CI validates synthetic tests without downloading financial records. Local success
 does not confirm remote CI or PR merge. This repository is a local on-demand
 demonstration, not a continuously operated production service.
